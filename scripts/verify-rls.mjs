@@ -1,6 +1,7 @@
 // IRIS Hub · © 2026 Sejun Ham (함세준) · MIT · https://feynman520.github.io/card/#home
 // V3 verify-rls: 가짜 사용자 A·B·C 로 RLS·함수 경계를 확인한다. 정책을 바꿀 때마다 실행. 사용: npm run verify:rls
 import { adminCreateUser, adminDeleteUser, adminSignIn, asUser, loadHub, serviceRoleKey } from './lib/admin.mjs';
+import { addDays, makeNoticeId, signedText, todayKst } from '../server/ops/lib/notice.mjs';
 let pass = 0, fail = 0;
 const ok = (c, name, extra = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`); };
 const ts = Date.now(); const users = []; const objects = [];
@@ -23,9 +24,10 @@ async function adminDeleteObjects(prefixes) {
 
 // 서비스 롤 REST(검사 확인·정리 전용). 열쇠는 어디에도 찍지 않는다.
 let fbStart = null;
-async function svc(method, p) {
+const ciInstalls = []; const ciNotices = []; // 0006 검사가 만든 시험 설치 번호 · 시험 공지(끝에 지운다)
+async function svc(method, p, body) {
   const key = serviceRoleKey();
-  const rr = await fetch(`${hub.url}${p}`, { method, headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: 'return=representation' } });
+  const rr = await fetch(`${hub.url}${p}`, { method, headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: 'return=representation', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const t = await rr.text();
   if (!rr.ok) throw new Error(`${method} ${p.split('?')[0]} → ${rr.status} ${t.slice(0, 200)}`);
   return t ? JSON.parse(t) : [];
@@ -136,6 +138,99 @@ try {
     r = await fb({ p_body: `[시험] rate 6th ${ts}` }); ok(r.status >= 400 && /rate_limited/.test(JSON.stringify(r.body)), 'feedback: 같은 접속지 6통째 → rate_limited', `status=${r.status}`);
   }
   r = await asUser(A.token, 'GET', '/rest/v1/meta?key=eq.feedback'); ok(r.status === 200 && r.body[0]?.value === '0005', 'meta: feedback = 0005');
+
+  // 0006 새 판·공지 확인: 로그인 없이(anon) check_in() 한 길로만 들어온다. 표 넷은 직접 읽기·쓰기·고치기·지우기 전부 막힘.
+  // 줄은 p_source='test' 로만 만든다(진짜 숫자에 섞이지 않고, 시험 공지는 시험 호출에만 보인다). 끝에 forget_install·공지 삭제로 치운다.
+  // 막이 숫자(같은 접속지 300건·하루 새 설치 3,000건·100MB)는 여기서 채워 보지 않는다 — 마이그레이션 글의 숫자는 npm test 가 본다.
+  // 시험이 남기는 것: checkin_hits 의 해시 두세 줄(어느 줄이 시험 것인지 가릴 칸이 없어 지우지 않는다 — 하루 뒤 저절로 지워진다).
+  const ci = (args) => asUser(anon, 'POST', '/rest/v1/rpc/check_in', { p_source: 'test', ...args });
+  const forget = (id, source = 'test') => asUser(anon, 'POST', '/rest/v1/rpc/forget_install', { p_install: id, p_source: source });
+  const denied = (x) => x.status >= 400 || (Array.isArray(x.body) && x.body.length === 0);
+  const sameKeys = (o, keys) => JSON.stringify(Object.keys(o || {}).sort()) === JSON.stringify([...keys].sort());
+  const bad = (x) => x.status >= 400 && /bad/.test(JSON.stringify(x.body));
+  const I1 = crypto.randomUUID(), I2 = crypto.randomUUID(); ciInstalls.push(I1, I2);
+  const d0 = todayKst();
+  r = await ci({ p_install: I1, p_face: '2.8.5', p_pkg: '2.0.1' });
+  ok(r.status === 200 && r.body?.ok === true && Array.isArray(r.body?.notices), 'check_in: anon 보고 → {ok:true, notices:[…]}', `status=${r.status} ${JSON.stringify(r.body).slice(0, 80)}`);
+  r = await ci({ p_install: I1, p_face: '2.8.6', p_pkg: '2.0.2' }); ok(r.status === 200 && r.body?.ok === true, 'check_in: 같은 번호의 두 번째 보고도 받음', `status=${r.status}`);
+  rows = await svc('GET', `/rest/v1/installs_daily?select=*&install_id=eq.${I1}`);
+  ok(rows.length === 1, 'check_in: 같은 번호를 두 번 보내도 날짜별 줄은 하나', `rows=${rows.length}`);
+  ok(rows[0]?.face === '2.8.6' && rows[0]?.pkg === '2.0.2' && rows[0]?.source === 'test', 'check_in: 두 번째 보고가 그 줄의 판을 고침(나중 것)');
+  ok([d0, todayKst()].includes(rows[0]?.day), 'check_in: 받은 날 = 서버가 적은 서울 날짜', `day=${rows[0]?.day}`);
+  ok(sameKeys(rows[0], ['install_id', 'day', 'face', 'pkg', 'source']), 'installs_daily: 칸은 다섯뿐 — 대화에 관한 칸도 받은 시각도 없다', Object.keys(rows[0] || {}).join(','));
+  r = await ci({ p_install: I1, p_face: '2.8.6' }); rows = await svc('GET', `/rest/v1/installs_daily?select=pkg&install_id=eq.${I1}`);
+  ok(r.status === 200 && r.body?.stored === true && rows[0]?.pkg === '2.0.2', 'check_in: 설치 패키지 판 없이 다시 보고해도 적어 둔 값은 남음 · stored=true');
+  const day = rows[0]?.day || d0; // 아래 공지 기간은 서버가 적은 날을 기준으로 잡는다(자정 근처에도 흔들리지 않게 ±2일 여유)
+  rows = await svc('GET', `/rest/v1/installs?select=*&install_id=eq.${I1}`);
+  ok(rows.length === 1 && rows[0].first_day === day && rows[0].source === 'test' && sameKeys(rows[0], ['install_id', 'first_day', 'source']), 'installs: 처음 본 날 한 줄(칸은 셋뿐)', `rows=${rows.length}`);
+  const hourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+  const ciHits = await svc('GET', `/rest/v1/checkin_hits?select=*&at=gte.${hourAgo}`);
+  ok(ciHits.length >= 1 && ciHits.every(h => sameKeys(h, ['ip_hash', 'at'])), 'checkin_hits: 칸은 ip_hash·at 뿐 — 설치 번호와 이을 칸이 없다', `hits=${ciHits.length}`);
+  ok(ciHits.some(h => /^[0-9a-f]{32}$/.test(h.ip_hash || '')), 'checkin_hits: 접속지는 해시로만 기록됨(접속지별 횟수 제한 작동)');
+  ok(ciHits.every(h => new Date(h.at).getTime() % 3600000 === 0), 'checkin_hits: 시각은 시간 단위로만 적힘(설치 기록의 시각과 맞댈 수 없게)');
+  // 거르기: 판 모양·source·null 번호
+  for (const face of ['2.8', 'v2.8.5', '2.8.5-beta', '2.8.5.1', '']) { r = await ci({ p_install: I2, p_face: face }); ok(bad(r), `check_in: 판 모양 틀림(${JSON.stringify(face)}) → 거절`, `status=${r.status}`); }
+  r = await ci({ p_install: I2, p_face: '2.8.5', p_pkg: 'latest' }); ok(bad(r), 'check_in: 설치 패키지 판 모양 틀림 → 거절', `status=${r.status}`);
+  r = await ci({ p_install: I2, p_face: '2.8.5', p_source: 'admin' }); ok(bad(r), 'check_in: 없는 source → 거절', `status=${r.status}`);
+  r = await ci({ p_install: null, p_face: '2.8.5' }); ok(bad(r), 'check_in: null 설치 번호 → 거절', `status=${r.status}`);
+  r = await ci({ p_install: 'not-a-uuid', p_face: '2.8.5' }); ok(r.status >= 400, 'check_in: uuid 가 아닌 설치 번호 → 거절', `status=${r.status}`);
+  rows = await svc('GET', `/rest/v1/installs?select=install_id&install_id=eq.${I2}`); ok(rows.length === 0, 'check_in: 거절된 보고는 줄을 만들지 않음', `rows=${rows.length}`);
+  // 공지: 시험 공지(source=test)를 서비스 롤로 넣는다. 서명 확인은 창이 하므로 여기 sig 는 자리만 채운 값이다.
+  const mkNotice = async (o) => {
+    const id = makeNoticeId(); ciNotices.push(id);
+    const n = { id, kind: 'info', title: `[시험] verify-rls ${ts}`, body: '시험 공지', link: '', starts: addDays(day, -2), ends: addDays(day, 2), below: '', ...o };
+    const signed = signedText(n);
+    await svc('POST', '/rest/v1/notices', { id, signed, sig: 'verify-rls-not-a-signature', kind: n.kind, below: n.below, starts: n.starts, ends: n.ends, source: 'test' });
+    return { id, signed };
+  };
+  const nEnded = await mkNotice({ starts: addDays(day, -10), ends: addDays(day, -2) });
+  const nNext = await mkNotice({ starts: addDays(day, 2), ends: addDays(day, 10) });
+  const nAll = await mkNotice({});
+  const nLow = await mkNotice({ kind: 'important', below: '2.9.0' });
+  const seen = async (install, face, source = 'test') => { const x = await ci({ p_install: install, p_face: face, p_source: source }); return x.status === 200 && Array.isArray(x.body?.notices) ? x.body.notices : null; };
+  let ns = await seen(I1, '2.8.6');
+  ok(ns?.length === 2 && ns[0].id === nLow.id && ns[1].id === nAll.id, 'notices: 기간 안의 공지만, 중요 먼저', `ids=${(ns || []).map(x => x.id).join(',')}`);
+  ok(!!ns && !ns.some(x => x.id === nEnded.id || x.id === nNext.id), 'notices: 기간이 지난 공지·아직 시작 전 공지는 안 보임');
+  ok(!!ns?.[0] && sameKeys(ns[0], ['id', 'text', 'sig']) && ns[0].text === nLow.signed && ns[0].sig === 'verify-rls-not-a-signature', 'notices: 원소 = {id, text(서명된 글 그대로), sig}');
+  ok(!!ns && ns.every(x => ciNotices.includes(x.id)), 'notices: 시험 호출에는 시험 공지만 온다(source 가 같은 것만)');
+  // 시험 공지가 앱 호출에 안 보이는지: 오늘 줄이 이미 있는 시험 번호(I1)로 p_source='app' 을 한 번 부른다 —
+  // 이미 있는 줄의 판·시각만 고치고 새 줄을 만들지 않으므로(막이도 세지 않음) 앱 쪽 숫자에 섞이지 않는다. 바로 아래에서 그것을 확인한다.
+  ns = await seen(I1, '2.8.6', 'app');
+  ok(!!ns && !ns.some(x => ciNotices.includes(x.id)), 'notices: 시험 공지는 앱 호출에 보이지 않음');
+  rows = await svc('GET', `/rest/v1/installs_daily?select=source&install_id=eq.${I1}`);
+  ok(rows.length === 1 && rows[0].source === 'test', 'check_in: 위 호출이 앱 줄을 만들지 않았음(시험 줄 하나 그대로)', `rows=${rows.length}`);
+  ns = await seen(I2, '2.9.0'); ok(ns?.length === 1 && ns[0].id === nAll.id, 'notices: below 와 같은 판에는 안 보임(낮은 판에만)', `ids=${(ns || []).map(x => x.id).join(',')}`);
+  ns = await seen(I2, '2.10.0'); ok(ns?.length === 1 && ns[0].id === nAll.id, 'notices: 판은 숫자로 견준다(2.10.0 은 2.9.0 보다 낮지 않다)', `ids=${(ns || []).map(x => x.id).join(',')}`);
+  ns = await seen(I2, '1.99.99'); ok(ns?.length === 2 && ns[0].id === nLow.id, 'notices: below 보다 낮은 판에는 보임', `ids=${(ns || []).map(x => x.id).join(',')}`);
+  const nB = await mkNotice({}); const nC = await mkNotice({});
+  ns = await seen(I1, '2.8.6');
+  ok(ns?.length === 3 && ns[0].id === nLow.id && ns[1].id === nC.id && ns[2].id === nB.id, 'notices: 많아야 3건 — 중요 먼저, 그다음 최신순', `ids=${(ns || []).map(x => x.id).join(',')}`);
+  // 표 넷: anon·로그인 사용자 모두 직접 읽기·쓰기·고치기·지우기 못 함(이 시점에 네 표 모두 줄이 있다)
+  const stray = crypto.randomUUID(); ciInstalls.push(stray); const strayNotice = makeNoticeId(); ciNotices.push(strayNotice);
+  const direct = [
+    ['installs', 'source=eq.test', { install_id: stray, first_day: day, source: 'test' }, { first_day: '2000-01-01' }],
+    ['installs_daily', 'source=eq.test', { install_id: stray, day, face: '0.0.0', source: 'test' }, { face: '0.0.0' }],
+    ['checkin_hits', `at=gte.${hourAgo}`, { ip_hash: 'x' }, { ip_hash: 'x' }],
+    ['notices', 'source=eq.test', { id: strayNotice, signed: '{}', sig: 'x', kind: 'info', starts: day, ends: day, source: 'test' }, { ends: addDays(day, 30) }],
+  ];
+  for (const [t, filter, row, patch] of direct) {
+    r = await asUser(anon, 'GET', `/rest/v1/${t}?select=*`); ok(denied(r), `${t}: anon 읽기 → 거부`, `status=${r.status}`);
+    r = await asUser(A.token, 'GET', `/rest/v1/${t}?select=*`); ok(denied(r), `${t}: 로그인 사용자 읽기 → 거부`, `status=${r.status}`);
+    r = await asUser(anon, 'POST', `/rest/v1/${t}`, row); ok(r.status >= 400, `${t}: 표 직접 insert → 거부`, `status=${r.status}`);
+    r = await asUser(anon, 'PATCH', `/rest/v1/${t}?${filter}`, patch); ok(denied(r), `${t}: 직접 PATCH → 거부`, `status=${r.status}`);
+    r = await asUser(anon, 'DELETE', `/rest/v1/${t}?${filter}`); ok(denied(r), `${t}: 직접 DELETE → 거부`, `status=${r.status}`);
+  }
+  rows = await svc('GET', `/rest/v1/installs_daily?select=face&install_id=eq.${I1}`); ok(rows.length === 1 && rows[0].face === '2.8.6', '직접 PATCH·DELETE 시도 뒤에도 줄이 그대로', `rows=${rows.length}`);
+  rows = await svc('GET', `/rest/v1/notices?select=id&source=eq.test&id=in.(${ciNotices.join(',')})`); ok(rows.length === 6, '직접 insert·DELETE 시도 뒤에도 시험 공지 여섯 건 그대로', `rows=${rows.length}`);
+  // forget_install: 그 번호의 줄을 지운다(source 가 맞을 때만)
+  r = await forget(null); ok(bad(r), 'forget_install: null 설치 번호 → 거절', `status=${r.status}`);
+  r = await forget(I1, 'admin'); ok(bad(r), 'forget_install: 없는 source → 거절', `status=${r.status}`);
+  r = await forget(I1, 'app'); ok(r.status === 200 && r.body === 0, 'forget_install: source 가 다르면 지우지 않음(0)', `status=${r.status} body=${JSON.stringify(r.body)}`);
+  r = await forget(I1); ok(r.status === 200 && r.body === 1, 'forget_install: 날짜별 줄 1개를 지움', `status=${r.status} body=${JSON.stringify(r.body)}`);
+  rows = await svc('GET', `/rest/v1/installs_daily?select=day&install_id=eq.${I1}`); const left = await svc('GET', `/rest/v1/installs?select=install_id&install_id=eq.${I1}`);
+  ok(rows.length === 0 && left.length === 0, 'forget_install: 날짜별 줄과 처음 본 날 줄이 모두 사라짐', `daily=${rows.length} installs=${left.length}`);
+  r = await forget(I1); ok(r.status === 200 && r.body === 0, 'forget_install: 다시 불러도 0(이미 없음)');
+  r = await asUser(A.token, 'GET', '/rest/v1/meta?key=eq.checkin'); ok(r.status === 200 && r.body[0]?.value === '0006', 'meta: checkin = 0006');
 } catch (e) {
   // 검사 도중 어디서든 터져도 셈은 남긴다 — 한 줄 요약 없이 끝나면 "몇 개가 통과했나"를 알 수 없다.
   fail += 1;
@@ -145,6 +240,13 @@ try {
   // 검사가 넣은 의견(source=test)과 접속지 기록을 지운다 — 다음 실제 의견·재검사가 횟수 제한에 걸리지 않게.
   if (fbStart) {
     try { await svc('DELETE', `/rest/v1/feedback?source=eq.test&created_at=gte.${fbStart}`); await svc('DELETE', `/rest/v1/feedback_hits?at=gte.${fbStart}`); } catch (e) { console.log(`cleanup feedback: ${e.message}`); }
+  }
+  // 0006 검사가 만든 시험 설치 번호의 줄과 시험 공지를 지운다(무작위 시험 번호만 대상 — 진짜 줄은 건드리지 않는다).
+  for (const id of ciInstalls) for (const s of ['test', 'app']) {
+    try { await asUser(hub.anonKey, 'POST', '/rest/v1/rpc/forget_install', { p_install: id, p_source: s }); } catch (e) { console.log(`cleanup install: ${e.message}`); }
+  }
+  if (ciNotices.length) {
+    try { await svc('DELETE', `/rest/v1/notices?source=eq.test&id=in.(${ciNotices.join(',')})`); } catch (e) { console.log(`cleanup notices: ${e.message}`); }
   }
   try { await adminDeleteObjects(objects); } catch (e) { console.log(`cleanup storage: ${e.message}`); }
   for (const u of users) { try { await adminDeleteUser(u.id); } catch (e) { console.log(`cleanup ${u.email}: ${e.message}`); } }
