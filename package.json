@@ -15,6 +15,7 @@
     "ops:feedback": "node server/ops/feedback.mjs",
     "ops:notice": "node server/ops/notice.mjs",
     "ops:installs": "node server/ops/installs.mjs",
+    "ops:admin": "node server/ops/admin.mjs",
     "ops:backup": "node server/ops/backup.mjs",
     "ops:restore": "node server/ops/restore.mjs"
   }

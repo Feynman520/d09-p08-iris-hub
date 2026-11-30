@@ -25,6 +25,7 @@ async function adminDeleteObjects(prefixes) {
 // 서비스 롤 REST(검사 확인·정리 전용). 열쇠는 어디에도 찍지 않는다.
 let fbStart = null;
 const ciInstalls = []; const ciNotices = []; // 0006 검사가 만든 시험 설치 번호 · 시험 공지(끝에 지운다)
+const adminTest = []; // 0007 검사가 관리자 명단에 넣은 시험 사용자(끝에 뺀다)
 async function svc(method, p, body) {
   const key = serviceRoleKey();
   const rr = await fetch(`${hub.url}${p}`, { method, headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: 'return=representation', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -231,6 +232,40 @@ try {
   ok(rows.length === 0 && left.length === 0, 'forget_install: 날짜별 줄과 처음 본 날 줄이 모두 사라짐', `daily=${rows.length} installs=${left.length}`);
   r = await forget(I1); ok(r.status === 200 && r.body === 0, 'forget_install: 다시 불러도 0(이미 없음)');
   r = await asUser(A.token, 'GET', '/rest/v1/meta?key=eq.checkin'); ok(r.status === 200 && r.body[0]?.value === '0006', 'meta: checkin = 0006');
+
+  // 0007 관리자 화면: 명단에 있는 계정만 admin_dashboard() 로 수를 읽는다. 표 둘은 누구도 직접 읽거나 고치지 못한다.
+  // 시험 관리자는 가짜 사용자 A 다(서비스 롤로 명단에 넣었다가 끝에 뺀다 — 진짜 관리자 줄은 건드리지 않는다).
+  // 요약 표는 kind 가 둘뿐(laptop · ledger)이라 시험 줄을 따로 만들 수 없다 → 직접 쓰기가 막히는지만 보고 요약은 넣지 않는다.
+  r = await asUser(anon, 'POST', '/rest/v1/rpc/admin_dashboard', {}); ok(r.status >= 400, 'admin_dashboard: 로그인 없이(anon) → 거부', `status=${r.status}`);
+  r = await asUser(anon, 'POST', '/rest/v1/rpc/is_admin', {}); ok(r.status >= 400, 'is_admin: 로그인 없이(anon) → 거부', `status=${r.status}`);
+  r = await rpc(A, 'is_admin'); ok(r.status === 200 && r.body === false, 'is_admin: 명단에 없는 로그인 사용자 → false', `status=${r.status} body=${JSON.stringify(r.body)}`);
+  r = await rpc(A, 'admin_dashboard'); ok(r.status >= 400 && /not_admin/.test(JSON.stringify(r.body)), 'admin_dashboard: 명단에 없는 로그인 사용자 → not_admin', `status=${r.status}`);
+  for (const t of ['admins', 'admin_snapshots']) {
+    r = await asUser(anon, 'GET', `/rest/v1/${t}?select=*`); ok(denied(r), `${t}: anon 읽기 → 거부`, `status=${r.status}`);
+    r = await asUser(A.token, 'GET', `/rest/v1/${t}?select=*`); ok(denied(r), `${t}: 로그인 사용자 읽기 → 거부`, `status=${r.status}`);
+  }
+  r = await asUser(A.token, 'POST', '/rest/v1/admins', { user_id: A.id }); ok(r.status >= 400, 'admins: 스스로 명단에 넣기 → 거부', `status=${r.status}`);
+  r = await asUser(A.token, 'POST', '/rest/v1/admin_snapshots', { kind: 'laptop', body: { x: 1 } }); ok(r.status >= 400, 'admin_snapshots: 직접 쓰기 → 거부', `status=${r.status}`);
+  r = await rpc(A, 'is_admin'); ok(r.status === 200 && r.body === false, 'admins: 직접 넣기 시도 뒤에도 관리자가 아님');
+  await svc('POST', '/rest/v1/admins', { user_id: A.id }); adminTest.push(A.id);
+  r = await rpc(A, 'is_admin'); ok(r.status === 200 && r.body === true, 'is_admin: 명단에 넣은 뒤 → true');
+  r = await rpc(B, 'admin_dashboard'); ok(r.status >= 400, 'admin_dashboard: 다른 사용자는 여전히 거부', `status=${r.status}`);
+  r = await rpc(A, 'admin_dashboard');
+  const dash = r.body || {};
+  ok(r.status === 200 && dash.schema === 1 && typeof dash.today === 'string', 'admin_dashboard: 관리자 → 숫자 묶음', `status=${r.status}`);
+  ok(['accounts', 'feedback', 'installs', 'notices', 'messenger', 'db_bytes', 'snapshots'].every(k => k in dash), 'admin_dashboard: 묶음의 칸 일곱이 다 있다', Object.keys(dash).join(','));
+  // 계정 수의 아래쪽 = 1(관리자로 넣은 A 자신). 앞의 검사가 시험 사용자를 지웠을 수 있어 셋이라고 보지 않는다.
+  ok(Number.isInteger(dash.accounts?.total) && dash.accounts.total >= 1 && Number.isInteger(dash.feedback?.total) && Number.isInteger(dash.db_bytes), 'admin_dashboard: 수는 정수(계정은 하나 이상)', `accounts=${dash.accounts?.total} feedback=${dash.feedback?.total} db=${dash.db_bytes}`);
+  ok(Array.isArray(dash.installs?.daily) && dash.installs.daily.length === 30 && dash.installs.daily.every(d => /^\d{4}-\d{2}-\d{2}$/.test(d.day) && Number.isInteger(d.active) && Number.isInteger(d.new)), 'admin_dashboard: 날짜별 30일(날짜 · 켠 설치 · 새 설치)');
+  // 개인정보가 실려 나가지 않는다: 요약(snapshots)을 뺀 나머지에 이메일 모양 · 시험 사용자의 번호 · 시험 설치 번호가 없다
+  const flat = JSON.stringify({ ...dash, snapshots: null });
+  ok(!/@/.test(flat) && !users.some(u => flat.includes(u.id)) && !ciInstalls.some(id => flat.includes(id)), 'admin_dashboard: 이메일 · 계정 번호 · 설치 번호가 실리지 않는다');
+  // 시험 줄(source=test)은 세지 않는다: 위 0006 검사가 만든 시험 설치가 오늘 줄에 있어도 app 숫자에 섞이지 않는다
+  rows = await svc('GET', '/rest/v1/installs?select=install_id&source=eq.app');
+  ok(dash.installs.total === rows.length, 'admin_dashboard: 설치 수는 source=app 만 센다', `dash=${dash.installs.total} app=${rows.length}`);
+  await svc('DELETE', `/rest/v1/admins?user_id=eq.${A.id}`);
+  r = await rpc(A, 'admin_dashboard'); ok(r.status >= 400, 'admin_dashboard: 명단에서 빼면 다시 거부', `status=${r.status}`);
+  r = await asUser(A.token, 'GET', '/rest/v1/meta?key=eq.admin'); ok(r.status === 200 && r.body[0]?.value === '0007', 'meta: admin = 0007');
 } catch (e) {
   // 검사 도중 어디서든 터져도 셈은 남긴다 — 한 줄 요약 없이 끝나면 "몇 개가 통과했나"를 알 수 없다.
   fail += 1;
@@ -248,6 +283,8 @@ try {
   if (ciNotices.length) {
     try { await svc('DELETE', `/rest/v1/notices?source=eq.test&id=in.(${ciNotices.join(',')})`); } catch (e) { console.log(`cleanup notices: ${e.message}`); }
   }
+  // 0007 검사가 넣은 시험 관리자 줄을 뺀다(시험 사용자의 번호만 대상).
+  for (const id of adminTest) { try { await svc('DELETE', `/rest/v1/admins?user_id=eq.${id}`); } catch (e) { console.log(`cleanup admin: ${e.message}`); } }
   try { await adminDeleteObjects(objects); } catch (e) { console.log(`cleanup storage: ${e.message}`); }
   for (const u of users) { try { await adminDeleteUser(u.id); } catch (e) { console.log(`cleanup ${u.email}: ${e.message}`); } }
 }
