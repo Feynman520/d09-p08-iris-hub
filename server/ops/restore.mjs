@@ -127,9 +127,11 @@ async function callRef(ref, method, p, body, patEnv = null) {
 /**
  * @param {{ file: string, keyB64: string, ref: string, yes?: boolean, serviceKeyEnv?: string, patEnv?: string, log?: (s: string) => void }} o
  */
-export async function restoreToProject({ file, keyB64, ref, yes = false, serviceKeyEnv = null, patEnv = null, log = console.log }) {
+export async function restoreToProject({ file, keyB64, ref, yes = false, serviceKeyEnv = null, patEnv = null, rebuild = false, log = console.log }) {
   if (typeof ref !== 'string' || !/^[a-z0-9]{8,40}$/.test(ref)) throw new Error('--ref <되살릴 프로젝트 번호> 가 필요합니다');
-  if (ref === hubRef().ref) throw new Error('운영 프로젝트에는 되살리지 않습니다');
+  // hub-ref.json 이 가리키는 프로젝트(= 지금 운영 프로젝트)는 거절한다. 운영 프로젝트가 사라져 새 프로젝트로 hub-ref 를 이미 바꾼 뒤(복구절차 ③ 다음)에만
+  // --rebuild 로 연다 — 그때도 "백업을 뜬 그 프로젝트"와 "비어 있지 않은 프로젝트"는 아래에서 거절한다.
+  if (ref === hubRef().ref && !rebuild) throw new Error('운영 프로젝트에는 되살리지 않습니다(hub-ref.json 이 가리키는 프로젝트입니다 — 사라진 허브를 새 프로젝트에 다시 세우는 중이면 --rebuild)');
   const bundle = openBundle(fs.readFileSync(file), keyB64);
   if (ref === bundle.ref) throw new Error('운영 프로젝트에는 되살리지 않습니다(이 백업을 뜬 프로젝트입니다)');
   const chk = checkBundle(bundle);
@@ -175,7 +177,7 @@ async function main() {
   const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
   const cmd = args[0];
   if (cmd !== 'local' && cmd !== 'to-project') {
-    console.log('사용: node server/ops/restore.mjs local --file <백업> --pg-bin <폴더>\n      node server/ops/restore.mjs to-project --file <백업> --ref <되살릴 프로젝트 번호> [--yes]');
+    console.log('사용: node server/ops/restore.mjs local --file <백업> --pg-bin <폴더>\n      node server/ops/restore.mjs to-project --file <백업> --ref <되살릴 프로젝트 번호> [--service-key-env <이름>] [--rebuild] [--yes]');
     process.exit(2);
   }
   const file = opt('--file');
@@ -191,7 +193,7 @@ async function main() {
     if (!r.ok) process.exit(1);
     return;
   }
-  const r = await restoreToProject({ file, keyB64, ref: opt('--ref'), yes: args.includes('--yes'), serviceKeyEnv: opt('--service-key-env'), patEnv: opt('--pat-env') });
+  const r = await restoreToProject({ file, keyB64, ref: opt('--ref'), yes: args.includes('--yes'), serviceKeyEnv: opt('--service-key-env'), patEnv: opt('--pat-env'), rebuild: args.includes('--rebuild') });
   if (r.planned) return;
   console.log(r.ok ? '되살리기(겹 3) 끝 — 되살린 줄이 백업과 같습니다' : `되살리기(겹 3)는 했지만 다른 곳이 있습니다\n  ${r.problems.join('\n  ')}`);
   if (!r.ok) process.exit(1);

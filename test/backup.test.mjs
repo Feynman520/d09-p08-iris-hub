@@ -290,6 +290,12 @@ test('restoreToProject: 운영 프로젝트 번호는 파일을 열기도 전에
     const key = newKey(), file = path.join(dir, 'hub-2026-11-30.irisbak');
     fs.writeFileSync(file, sealBundle(sample(), key));
     await assert.rejects(restoreToProject({ file, keyB64: key, ref: 'sampleprojectref', yes: true }), /운영 프로젝트에는 되살리지 않습니다/);
+    // --rebuild(사라진 허브를 새 프로젝트에 다시 세우는 중): hub-ref 가 가리키는 프로젝트도 열리지만, 백업을 뜬 그 프로젝트는 여전히 거절한다
+    await assert.rejects(restoreToProject({ file, keyB64: key, ref: 'sampleprojectref', yes: true, rebuild: true }), /이 백업을 뜬 프로젝트/);
+    const viaRebuild = [];
+    const rr = await restoreToProject({ file, keyB64: key, ref: hubRef().ref, rebuild: true, log: (s) => viaRebuild.push(s) }); // --yes 없음 = 계획만(네트워크 없음)
+    assert.equal(rr.planned, true);
+    await assert.rejects(restoreToProject({ file, keyB64: key, ref: hubRef().ref }), /--rebuild/);
     const said = [];
     const r = await restoreToProject({ file, keyB64: key, ref: 'someotherprojectref', log: (s) => said.push(s) });
     assert.deepEqual(r, { planned: true, ok: true, problems: [] });
