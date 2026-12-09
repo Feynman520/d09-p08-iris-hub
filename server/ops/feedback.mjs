@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 const json = args.includes('--json');
 const lit = (s) => `'${String(s).replace(/'/g, "''")}'`;
 const KIND = { bug: '고장', improve: '바뀌면 좋을 점', feature: '있으면 좋을 기능', other: '그 밖의 말' };
-const PLACE = { install: '설치', face: 'IRIS 창', messenger: '메신저', site: '홈페이지', unknown: '잘 모름' };
+const PLACE = { install: '설치', face: 'IRIS 창', messenger: 'IRIS Cowork', site: '홈페이지', unknown: '잘 모름' };
 const STATUS = { new: '새로', reading: '보는 중', done: '끝' };
 const kst = (t) => new Date(t).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 16);
 const RECEIPT = /^F-\d{8}-[0-9a-f]{4,6}$/;

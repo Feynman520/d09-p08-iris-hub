@@ -1,6 +1,6 @@
 # server — 자기 허브 세우기
 
-IRIS 메신저는 공식 허브(무료 Supabase 프로젝트) 하나에 묶여 있지 않다. 누구나 이 폴더의 SQL·스크립트로 자기 자신의 Supabase 프로젝트에 같은 서버를 세울 수 있다. 모듈 설정 화면의 "서버 주소" 칸에 자기 허브 URL을 넣으면 그쪽으로 붙는다(단, 서버 주소가 다른 사용자끼리는 대화할 수 없다 — 의도된 제약, 메신저 저장소 `docs/설계.md` 조각 2 참고).
+IRIS Cowork는 공식 허브(무료 Supabase 프로젝트) 하나에 묶여 있지 않다. 누구나 이 폴더의 SQL·스크립트로 자기 자신의 Supabase 프로젝트에 같은 서버를 세울 수 있다. 모듈 설정 화면의 "서버 주소" 칸에 자기 허브 URL을 넣으면 그쪽으로 붙는다(단, 서버 주소가 다른 사용자끼리는 대화할 수 없다 — 의도된 제약, IRIS Cowork 저장소 `docs/설계.md` 조각 2 참고).
 
 ## 6단계
 
@@ -9,7 +9,7 @@ IRIS 메신저는 공식 허브(무료 Supabase 프로젝트) 하나에 묶여 �
    - **`.env` 위치**: 환경변수 `IRIS_HUB_ENV`(옛 이름 `IRIS_MESSENGER_ENV`도 읽는다)에 적은 경로 → (저자의 개인 경로) → 없으면 **이 저장소 루트의 `.env`**. 즉 다른 운영자는 저장소 루트에 `.env` 하나만 두면 되고, `.gitignore`가 그 파일을 커밋에서 막는다.
 3. **`hub-ref.json` 작성** — 이 폴더에 `hub-ref.json`을 만든다: `{ "ref": "<project ref>", "url": "https://<ref>.supabase.co", "account": "<PAT 이름에 쓸 계정>" }`. (커밋해도 되는 공개 정보 — 공개 식별자일 뿐 비밀이 아니다. `account`는 위 2번의 계정별 PAT 이름을 찾는 데만 쓴다.)
 4. **Resend 도메인 + `IRIS_MESSENGER_MAIL_FROM`(선택)** — [resend.com](https://resend.com)에서 무료 계정을 만들고 발신 도메인을 검증한 뒤, `.env`에 `RESEND_API_KEY`와 `IRIS_MESSENGER_MAIL_FROM`(예: `iris@example.com`, 그 도메인의 검증된 주소)을 추가한다. 이 둘이 없으면 `deploy.mjs`는 Supabase 내장 메일(팀원 전용, 시간당 몇 통)로 남아 실사용에는 부족하다 — 실서비스로 쓰려면 반드시 이 단계를 채운다.
-5. **`npm run deploy:hub`** — 마이그레이션(`migrations/*.sql`, 순서대로·재실행 가능)을 적용하고, Auth 설정(OTP 6자리·10분 만료·SMTP·메일 틀)을 패치하고, 저장소 루트 `hub.json`(`url`·`anonKey`·`schema`)을 쓴다. 옆 폴더에 IRIS 메신저 저장소가 있으면 그 `module/hub.json`도 같은 내용으로 맞춰 모듈이 이 허브에 붙을 수 있게 하고, 없으면 `hub.json`을 메신저 저장소의 `module/`에 손으로 복사한다.
+5. **`npm run deploy:hub`** — 마이그레이션(`migrations/*.sql`, 순서대로·재실행 가능)을 적용하고, Auth 설정(OTP 6자리·10분 만료·SMTP·메일 틀)을 패치하고, 저장소 루트 `hub.json`(`url`·`anonKey`·`schema`)을 쓴다. 옆 폴더에 IRIS Cowork 저장소가 있으면 그 `module/hub.json`도 같은 내용으로 맞춰 모듈이 이 허브에 붙을 수 있게 하고, 없으면 `hub.json`을 IRIS Cowork 저장소의 `module/`에 손으로 복사한다.
 6. **`npm run verify:rls`** — 가짜 사용자 2명으로 서로의 줄을 읽어 0행인지 확인한다. RLS(행 단위 보안) 정책을 하나라도 바꿨다면 반드시 다시 돌린다.
 
 ## 서버가 아는 것 / 모르는 것

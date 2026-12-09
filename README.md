@@ -2,7 +2,7 @@
 
 # IRIS Hub
 
-IRIS 제품들이 함께 쓰는 서버(우체국)입니다. 지금은 **IRIS 메신저**의 계정·친구 관계·암호문 중계와 **IRIS 의견함**(홈페이지·IRIS 창의 「의견 보내기」)을 맡습니다. 서버는 사용자의 작업 내용·과정·세션 기록을 받지 않으며, 메시지는 종단간 암호화(E2EE) 암호문으로만 지나갑니다.
+IRIS 제품들이 함께 쓰는 서버(우체국)입니다. 지금은 **IRIS Cowork**의 계정·친구 관계·암호문 중계와 **IRIS 의견함**(홈페이지·IRIS 창의 「의견 보내기」)을 맡습니다. 서버는 사용자의 작업 내용·과정·세션 기록을 받지 않으며, 메시지는 종단간 암호화(E2EE) 암호문으로만 지나갑니다.
 
 서버는 따로 돌아가는 프로그램이 아니라 **Supabase 프로젝트 하나에 올리는 표·접근 규칙(RLS)·함수**입니다. 이 저장소에는 그 정의와 운영 도구가 들어 있습니다.
 
@@ -30,11 +30,11 @@ npm run verify:rls   # 실제 허브에 대고 접근 규칙 확인(운영자 �
 
 ## 이력
 
-2026-11-13 IRIS 메신저 저장소([`d06-p04-iris-messenger`](https://github.com/Feynman520/d06-p04-iris-messenger))의 `hub/server/`에서 옮겨 왔습니다. 그 전 변경 이력은 메신저 저장소의 커밋 기록에 있습니다. 메신저 클라이언트(모듈)와 연결 라이브러리는 메신저 저장소에 그대로 있습니다.
+2026-11-13 IRIS Cowork 저장소([`d06-p04-iris-messenger`](https://github.com/Feynman520/d06-p04-iris-messenger))의 `hub/server/`에서 옮겨 왔습니다. 그 전 변경 이력은 IRIS Cowork 저장소의 커밋 기록에 있습니다. IRIS Cowork 클라이언트(모듈)와 연결 라이브러리는 IRIS Cowork 저장소에 그대로 있습니다.
 
 ---
 
-**English summary.** IRIS Hub is the shared server behind IRIS Messenger and the IRIS feedback inbox: Supabase schema, row-level-security policies, and operator tooling. It never receives users' work content; messages pass only as end-to-end encrypted ciphertext. To self-host, see [`server/README.md`](server/README.md). License: MIT.
+**English summary.** IRIS Hub is the shared server behind IRIS Cowork and the IRIS feedback inbox: Supabase schema, row-level-security policies, and operator tooling. It never receives users' work content; messages pass only as end-to-end encrypted ciphertext. To self-host, see [`server/README.md`](server/README.md). License: MIT.
 
 ## 기여 (Contributing)
 

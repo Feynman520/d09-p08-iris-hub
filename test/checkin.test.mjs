@@ -60,7 +60,7 @@ test('0006: 함수 둘의 인자 목록이 권한 줄과 같고, 실행 권한�
   assert.equal([...code.matchAll(/\nend \$\$;/g)].length, 2);
 });
 
-test('0006: 다시 돌려도 안전하고, 메신저 · 의견함의 표 · 함수 · 정책을 건드리지 않는다', () => {
+test('0006: 다시 돌려도 안전하고, IRIS Cowork · 의견함의 표 · 함수 · 정책을 건드리지 않는다', () => {
   assert.equal([...code.matchAll(/create table(?! if not exists)/g)].length, 0);
   assert.equal([...code.matchAll(/create index(?! if not exists)/g)].length, 0);
   assert.equal([...code.matchAll(/create function/g)].length, 0, 'create or replace 만 쓴다');

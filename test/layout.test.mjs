@@ -1,5 +1,5 @@
 // IRIS Hub · © 2026 Sejun Ham (함세준) · MIT · https://feynman520.github.io/card/#home
-// 네트워크 없이 도는 구조 시험: 메신저 저장소에서 옮겨 온 뒤(2026-11-13) 경로·순번·비밀 값 원칙이 그대로인지 본다.
+// 네트워크 없이 도는 구조 시험: IRIS Cowork 저장소에서 옮겨 온 뒤(2026-11-13) 경로·순번·비밀 값 원칙이 그대로인지 본다.
 // 실제 허브에 대는 검사는 `npm run verify:rls` 이다(이 시험이 그것을 대신하지 않는다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
 
 test('import 만으로는 아무 일도 하지 않고, 도구가 서로를 찾는다', async () => {
   const deploy = await import('../server/deploy.mjs');
-  for (const name of ['readEnv', 'envFile', 'loadEnv', 'hubRef', 'runSql', 'messengerHubJson']) assert.equal(typeof deploy[name], 'function', name);
+  for (const name of ['readEnv', 'envFile', 'loadEnv', 'hubRef', 'runSql', 'coworkHubJson']) assert.equal(typeof deploy[name], 'function', name);
   const admin = await import('../scripts/lib/admin.mjs');
   for (const name of ['loadHub', 'serviceRoleKey', 'adminCreateUser', 'adminDeleteUser', 'adminSignIn', 'asUser']) assert.equal(typeof admin[name], 'function', name);
 });
@@ -57,33 +57,33 @@ test('envFile: --env 가 가장 먼저, 그다음 IRIS_HUB_ENV, 옛 이름 IRIS_
   }
 });
 
-test('messengerHubJson: 폴더 번호가 아니라 패키지 이름으로 옆 저장소를 찾는다', async () => {
-  const { messengerHubJson } = await import('../server/deploy.mjs');
+test('coworkHubJson: 폴더 번호가 아니라 패키지 이름으로 옆 저장소를 찾는다', async () => {
+  const { coworkHubJson } = await import('../server/deploy.mjs');
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'iris-hub-sib-'));
   try {
-    assert.equal(messengerHubJson(base), null);
+    assert.equal(coworkHubJson(base), null);
     fs.mkdirSync(path.join(base, 'P99-other', 'module'), { recursive: true });
     fs.writeFileSync(path.join(base, 'P99-other', 'package.json'), '{"name":"something-else"}');
     fs.writeFileSync(path.join(base, 'P99-other', 'module', 'hub.json'), '{}');
     fs.writeFileSync(path.join(base, 'stray.txt'), 'x');
-    assert.equal(messengerHubJson(base), null);
+    assert.equal(coworkHubJson(base), null);
     fs.mkdirSync(path.join(base, 'any-name', 'module'), { recursive: true });
-    fs.writeFileSync(path.join(base, 'any-name', 'package.json'), '{"name":"iris-messenger"}');
-    assert.equal(messengerHubJson(base), null, 'module/hub.json 이 없으면 찾지 않는다');
+    fs.writeFileSync(path.join(base, 'any-name', 'package.json'), '{"name":"iris-cowork"}');
+    assert.equal(coworkHubJson(base), null, 'module/hub.json 이 없으면 찾지 않는다');
     fs.writeFileSync(path.join(base, 'any-name', 'module', 'hub.json'), '{}');
-    assert.equal(messengerHubJson(base), path.join(base, 'any-name', 'module', 'hub.json'));
+    assert.equal(coworkHubJson(base), path.join(base, 'any-name', 'module', 'hub.json'));
     // 복제본이 둘이면 어느 것도 고르지 않고 멈춘다(엉뚱한 사본을 고치지 않게).
     fs.mkdirSync(path.join(base, 'second-copy', 'module'), { recursive: true });
-    fs.writeFileSync(path.join(base, 'second-copy', 'package.json'), '{"name":"iris-messenger"}');
+    fs.writeFileSync(path.join(base, 'second-copy', 'package.json'), '{"name":"iris-cowork"}');
     fs.writeFileSync(path.join(base, 'second-copy', 'module', 'hub.json'), '{}');
-    assert.throws(() => messengerHubJson(base), /more than one iris-messenger repo/);
+    assert.throws(() => coworkHubJson(base), /more than one iris-cowork repo/);
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
-test('옆 폴더에 메신저 저장소가 있으면 그 module/hub.json 이 이 저장소 hub.json 과 글자까지 같다', async (t) => {
-  const { messengerHubJsons } = await import('../server/deploy.mjs');
-  const copies = messengerHubJsons();
-  if (!copies.length) return t.skip('옆 폴더에 메신저 저장소 없음(허브 저장소만 받은 경우)');
+test('옆 폴더에 IRIS Cowork 저장소가 있으면 그 module/hub.json 이 이 저장소 hub.json 과 글자까지 같다', async (t) => {
+  const { coworkHubJsons } = await import('../server/deploy.mjs');
+  const copies = coworkHubJsons();
+  if (!copies.length) return t.skip('옆 폴더에 IRIS Cowork 저장소 없음(허브 저장소만 받은 경우)');
   const mine = read('hub.json').replace(/\r\n/g, '\n');
   for (const p of copies) assert.equal(fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n'), mine, p);
 });

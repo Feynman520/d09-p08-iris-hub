@@ -43,7 +43,7 @@ async function storageDelete(prefixes) {
 }
 
 async function main() {
-  console.log(`IRIS Messenger ops:daily — ${new Date().toISOString()}${dry ? ' (--dry)' : ''}`);
+  console.log(`IRIS Cowork ops:daily — ${new Date().toISOString()}${dry ? ' (--dry)' : ''}`);
 
   // ① Storage 90일 지난 파일 정리
   const rows = await runSql(`select name from storage.objects where bucket_id = 'files' and created_at < now() - interval '90 days' order by name`);
