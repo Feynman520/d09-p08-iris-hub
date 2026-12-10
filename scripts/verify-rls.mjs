@@ -84,6 +84,14 @@ try {
   r = await asUser(A.token, 'POST', '/rest/v1/messages', { client_id: crypto.randomUUID(), sender: A.id, recipient: B.id, kind: 'file', body: 'c', file_path: `${B.id}/${crypto.randomUUID()}` }); ok(r.status >= 400, 'messages: file_path in other user folder rejected');
   r = await asUser(A.token, 'POST', '/rest/v1/messages', { client_id: crypto.randomUUID(), sender: A.id, recipient: B.id, kind: 'file', body: 'c' }); ok(r.status >= 400, 'messages: file kind without file_path rejected (constraint)');
   r = await asUser(A.token, 'POST', '/rest/v1/messages', { client_id: crypto.randomUUID(), sender: A.id, recipient: B.id, kind: 'text', body: 'c', file_path: `${A.id}/${crypto.randomUUID()}` }); ok(r.status >= 400, 'messages: text kind with file_path rejected (constraint)');
+  // 협업 편지(0008): 종류 cowork 는 글과 같이 파일 자리가 비어 있어야 하고, 받는 쪽은 "협업 편지는 빼고"·"협업 편지만"으로 가려 읽는다.
+  const cwid = crypto.randomUUID();
+  r = await asUser(A.token, 'POST', '/rest/v1/messages', { client_id: cwid, sender: A.id, recipient: B.id, kind: 'cowork', body: 'ciphertext' }); ok(r.status === 201, 'messages: cowork kind accepted', `status ${r.status}`);
+  r = await asUser(A.token, 'POST', '/rest/v1/messages', { client_id: crypto.randomUUID(), sender: A.id, recipient: B.id, kind: 'cowork', body: 'c', file_path: `${A.id}/${crypto.randomUUID()}` }); ok(r.status >= 400, 'messages: cowork kind with file_path rejected (constraint)');
+  r = await asUser(A.token, 'POST', '/rest/v1/messages', { client_id: crypto.randomUUID(), sender: A.id, recipient: B.id, kind: 'other', body: 'c' }); ok(r.status >= 400, 'messages: unknown kind rejected (constraint)');
+  r = await asUser(B.token, 'GET', `/rest/v1/messages?recipient=eq.${B.id}&kind=neq.cowork&select=client_id,kind`); ok(r.status === 200 && Array.isArray(r.body) && r.body.every((m) => m.kind !== 'cowork') && !r.body.some((m) => m.client_id === cwid), 'messages: kind=neq.cowork leaves cowork rows out', `status ${r.status}`);
+  r = await asUser(B.token, 'GET', `/rest/v1/messages?recipient=eq.${B.id}&kind=eq.cowork&select=client_id,kind`); ok(r.status === 200 && r.body.some((m) => m.client_id === cwid), 'messages: kind=eq.cowork returns the cowork row');
+  r = await asUser(C.token, 'GET', `/rest/v1/messages?client_id=eq.${cwid}&select=client_id`); ok(r.status === 200 && r.body.length === 0, 'messages: third party cannot read a cowork row');
   // storage: A 가 자기 폴더에만 올릴 수 있고, B 는 메시지가 가리키는 파일만 읽는다
   const up = async (u, p) => { const rr = await fetch(`${hub.url}/storage/v1/object/files/${p}`, { method: 'POST', headers: { apikey: hub.anonKey, Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream' }, body: Buffer.from('blob') }); return rr.status; };
   const fid = crypto.randomUUID();
@@ -107,7 +115,7 @@ try {
   r = await asUser(A.token, 'DELETE', '/rest/v1/contacts?status=eq.accepted'); ok(r.status >= 400 || (Array.isArray(r.body) && r.body.length === 0), 'contacts: 직접 DELETE → 0행');
   // 1차 범위에는 삭제 기능이 없다 — 보낸 사람도 자기 편지를 지울 수 없다(messages_delete 정책 제거).
   r = await asUser(A.token, 'DELETE', `/rest/v1/messages?id=eq.${mid}`); ok(r.status >= 400 || (Array.isArray(r.body) && r.body.length === 0), 'messages: 보낸 사람의 DELETE → 0행 (0003)', `status=${r.status}`);
-  r = await asUser(A.token, 'GET', '/rest/v1/meta?key=eq.schema_version'); ok(r.status === 200 && r.body[0]?.value === '1', 'meta readable');
+  r = await asUser(A.token, 'GET', '/rest/v1/meta?key=eq.schema_version'); ok(r.status === 200 && r.body[0]?.value === '2', 'meta readable (schema_version = 2 — 0008 협업 편지)');
   r = await asUser(A.token, 'GET', '/rest/v1/meta?key=eq.hardening'); ok(r.status === 200 && r.body[0]?.value === '0003', 'meta: hardening = 0003');
 
   // 0005 의견함: 로그인 없이(anon) 넣기만 된다. 표는 직접 읽기·쓰기·고치기·지우기 전부 막힘. source='test' 는 알림 메일을 보내지 않는다.
